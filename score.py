@@ -1,6 +1,7 @@
 """English corpus WER. Inputs: JSONL {audio,input}, paths relative to manifest."""
 
 import argparse
+import hashlib
 import json
 import re
 import subprocess
@@ -29,23 +30,26 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("manifest", type=Path)
     p.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
-    args = p.parse_args()
-    model = WhisperModel(
-        "small.en",
-        device=args.device,
-        compute_type="int8" if args.device == "cpu" else "float16",
-        cpu_threads=2,
-        local_files_only=True,
+    p.add_argument(
+        "--cache",
+        type=Path,
+        help="private transcript cache; use a new directory when changing model files",
     )
-    errors = total = 0
-    for line in args.manifest.read_text().splitlines():
-        r = json.loads(line)
-        path = (args.manifest.parent / r["audio"]).resolve()
-        if (
-            not path.is_relative_to(args.manifest.parent.resolve())
-            or not path.is_file()
-        ):
-            raise ValueError("expected local audio within corpus")
+    args = p.parse_args()
+    if args.cache:
+        args.cache.mkdir(mode=0o700, parents=True, exist_ok=True)
+    model = None
+
+    def decode(path):
+        nonlocal model
+        if model is None:
+            model = WhisperModel(
+                "small.en",
+                device=args.device,
+                compute_type="int8" if args.device == "cpu" else "float16",
+                cpu_threads=2,
+                local_files_only=True,
+            )
         raw = subprocess.check_output(
             [
                 "ffmpeg",
@@ -72,7 +76,31 @@ def main():
             beam_size=3,
             condition_on_previous_text=False,
         )
-        text = " ".join(s.text.strip() for s in segments)
+        return " ".join(s.text.strip() for s in segments)
+
+    errors = total = 0
+    for line in args.manifest.read_text().splitlines():
+        r = json.loads(line)
+        path = (args.manifest.parent / r["audio"]).resolve()
+        if (
+            not path.is_relative_to(args.manifest.parent.resolve())
+            or not path.is_file()
+        ):
+            raise ValueError("expected local audio within corpus")
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        if r.get("sha256", digest) != digest:
+            raise ValueError("audio hash differs from manifest")
+        cached = (
+            args.cache / f"small.en-beam3-{args.device}-{digest}.txt"
+            if args.cache
+            else None
+        )
+        if cached and cached.is_file():
+            text = cached.read_text()
+        else:
+            text = decode(path)
+            if cached:
+                cached.write_text(text)
         ref = words(r["input"])
         d = distance(ref, words(text))
         print(
@@ -83,6 +111,8 @@ def main():
         )
         errors += d
         total += len(ref)
+    if not total:
+        raise ValueError("expected at least one reference word")
     print(json.dumps({"wer": errors / total, "errors": errors, "words": total}))
 
 

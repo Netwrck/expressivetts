@@ -68,6 +68,11 @@ checkpoint, vocabulary and device. Use only trusted native libraries.
 
 ## Evaluation and playback
 
+See the [one-shot listening bench](LISTENER.md) to run a balanced,
+reference-matched experiment across all nine style labels. It includes
+separate voice and prosody measurements, an incorrect-tag control, a
+bounded pitch/pace calibration experiment and an offline listening panel.
+
 - python score.py pairs.jsonl scores English speech using small.en on CPU
   int8 or --device cuda for FP16. Each line contains input and a relative
   audio path. Corpus WER uses lowercase ASCII words, removes apostrophes,
