@@ -40,7 +40,7 @@ def design():
                 }
 
 
-def plan(root: Path):
+def plan(root: Path, model: str):
     root.mkdir(exist_ok=True, parents=True, mode=0o700)
     for actor in ACTORS:
         jobs = [
@@ -48,7 +48,7 @@ def plan(root: Path):
                 "seed": 819,
                 "graph": True,
                 "request": {
-                    "model": "fish-s2-pro",
+                    "model": model,
                     "voice": actor,
                     "style": r["style"],
                     "input": r["input"],
@@ -122,14 +122,17 @@ if __name__ == "__main__":
     p.add_argument(
         "--jobs",
         action="store_true",
-        help="write Fish batch requests locally, no provider call",
+        help="write decoder batch requests locally, no provider call",
     )
     p.add_argument(
         "--bill", action="store_true", help="authorize up to 36 paid speech calls"
     )
+    p.add_argument("--model", help="local decoder ID for batch jobs")
     args = p.parse_args()
     if args.jobs:
-        plan(args.root)
+        if not args.model:
+            p.error("--jobs requires --model")
+        plan(args.root, args.model)
     if args.bill:
         os.umask(0o077)
         bake(args.root)

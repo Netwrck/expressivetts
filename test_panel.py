@@ -28,7 +28,7 @@ class TestPanel(unittest.TestCase):
         self.assertEqual(len({(r["actor"], r["style"], r["split"]) for r in rows}), 36)
         self.assertNotEqual(LINES["support"], LINES["holdout"])
         with tempfile.TemporaryDirectory() as d:
-            plan(Path(d))
+            plan(Path(d), "test-decoder")
             self.assertNotIn(LINES["support"], (Path(d) / "ryan.json").read_text())
 
     def test_ear(self):

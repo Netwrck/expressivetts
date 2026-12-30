@@ -30,7 +30,7 @@ in ear.py. Calibration uses FFmpeg with the rubberband filter. To run:
 
 ```sh
 python paired.py "$LAB"                     # dry run; view all prompts
-python paired.py "$LAB" --bill --jobs       # only if authorized
+python paired.py "$LAB" --bill --jobs --model "$DECODER_ID"       # only if authorized
 python score.py "$LAB/pairs.jsonl" --cache "$LAB/transcripts" > "$LAB/teacher.wer"
 ```
 
@@ -72,7 +72,7 @@ improved.
 
 - WER counts insertions, deletions and substitutions, pooled over words.
   Read the hypotheses: homophones and punctuation can fool ASR.
-- [WavLM X-vector](https://huggingface.co/microsoft/wavlm-base-plus-sv)
+- WavLM X-vector
   cosine against the same voice and style; subtract the other voice for a
   margin. A positive margin is a useful sanity check, not an identity claim.
 - Use Praat pitch, voiced fraction and speech duration. Compare changes
@@ -89,7 +89,7 @@ improved.
   choose ties or neither, and rate naturalness separately. Download the
   JSON after each session. These are single-blind UI trials, not a
   security boundary. Recruit independent listeners before making claims.
-  See [limits of automatic TTS rewards](https://arxiv.org/abs/2609.13150).
+  Automatic scores alone cannot establish listening preference.
 - Repeated analysis reuses WAV-content hashes, not file names. Clear
   caches after changing feature definitions or model files. Report cached
   analysis time separately from synthesis.

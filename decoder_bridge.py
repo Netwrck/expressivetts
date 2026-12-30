@@ -1,11 +1,13 @@
-"""Teacher forcing for the S2 DualAR architecture. No model downloads or weights."""
+"""Teacher forcing for compatible semantic decoders. No model downloads or weights."""
 
 import torch
 
 
 @torch.inference_mode()
-def record(model, prefix, codes, *, group: str, style: str, split: str):
-    from fish_speech.models.text2semantic.llama import BaseTransformer
+def record(model, prefix, codes, *, group: str, style: str, split: str, prefill=None):
+    """Pass a bound prefill function that can return logits for every position."""
+    if prefill is None:
+        prefill = model.forward_generate
 
     cfg = model.config
     if (
@@ -26,8 +28,8 @@ def record(model, prefix, codes, *, group: str, style: str, split: str):
     saved = []
     hook = model.norm.register_forward_hook(lambda mod, args, out: saved.append(out))
     try:
-        out = BaseTransformer.forward_generate(
-            model, inp[None], torch.arange(inp.shape[1], device=device), return_all=True
+        out = prefill(
+            inp[None], torch.arange(inp.shape[1], device=device), return_all=True
         )
         n = codes.shape[1]
         return {

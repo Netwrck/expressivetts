@@ -1,7 +1,7 @@
 # Delivery panel
 
 **Recommendation: keep testing matched support, not automatic pitch correction.**
-The same text and tags were synthesized by frozen W8 Fish S2 Pro, seed 819.
+The same text and tags were synthesized by the same frozen 8-bit semantic decoder, seed 819.
 One English Qwen 3.1 Plus reference per voice and direction (18 clips,
 67.28 s total) was available for conditioning. No gradient updates or
 previously trained adapter were used. A separate sentence was reserved
