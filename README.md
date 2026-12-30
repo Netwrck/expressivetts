@@ -23,6 +23,6 @@ Two synthetic narrators, rendered as 44.1 kHz, 24-bit mono WAVs.
 
 ## Get started
 
-[Train an adapter](TRAINING.md) · [Run a blind listening test](LISTENER.md) · [Read the results](PANEL.md)
+[Train an adapter](TRAINING.md) · [Try Mojo on CPU](MOJO.md) · [Run a blind listening test](LISTENER.md) · [Read the results](PANEL.md)
 
 The [MIT license](LICENSE) covers the code. The audio clips are synthetic demonstrations, not training data.
