@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+*.so
+*.wav
+*.opus
+*.pt
+*.safetensors
+*.jsonl
+*.html
+.env*
+.venv/
+data/
+checkpoints/
