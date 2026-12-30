@@ -4,9 +4,7 @@ A research adapter for controlling the delivery of a semantic speech decoder.
 **Not a standalone speech model.** Keep your own licensed decoder and codec
 frozen. Train only a small correction to the next semantic-token distribution.
 No voices, training data, third-party source, checkpoints or credentials are
-distributed here. The MIT license covers this code only. Obtain permission for
-training, inference and redistribution separately. See the
-[Fish model license](https://huggingface.co/fishaudio/s2-pro/blob/main/LICENSE.md).
+distributed here. The MIT license covers this code only. 
 
 ## Design
 
