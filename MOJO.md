@@ -1,4 +1,8 @@
-# ExpressiveTTS on CPU with Mojo
+# ExpressiveTTS with Mojo
+
+For decoder attention on the RTX 5090 see [GPU inference](GPU.md).
+
+## CPU adapter
 
 Two optional paths run the **rank-16 style adapter**, not the speech decoder.
 Use the handwritten kernel for single-token inference. Use the mojo-torch
