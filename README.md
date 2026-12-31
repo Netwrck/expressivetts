@@ -23,6 +23,8 @@ Two synthetic narrators, rendered as 44.1 kHz, 24-bit mono WAVs.
 
 ## Get started
 
+[Compare original and Mojo voices](https://netwrckstatic.netwrck.com/static/expressivetts/5090-round2/index.html) · [Download all 24 WAVs](https://netwrckstatic.netwrck.com/static/expressivetts/5090-round2/voices.zip)
+
 [Train an adapter](TRAINING.md) · Mojo: [CPU](MOJO.md) / [GPU](GPU.md) · [Blind listening](LISTENER.md) · [Results](PANEL.md)
 
 The [MIT license](LICENSE) covers the code. The audio clips are synthetic demonstrations, not training data.

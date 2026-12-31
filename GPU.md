@@ -2,8 +2,10 @@
 
 Experimental, off by default. Choose attention alone or also run the
 packed linear layers, rotary embeddings and decoder block norms in Mojo.
-PyTorch still manages the model, cache updates, sampling and waveform
-decoder. No model weights or generated binaries are included.
+The optional [second round](#second-round) also accelerates cache updates,
+feed-forward gating, the sampling draw and waveform activations. PyTorch
+still runs the model, top-k filtering, RNG and convolutions. No model
+weights or generated binaries are included.
 
 ## Build and verify
 
@@ -105,6 +107,71 @@ did not save enough time to justify the difference. The standalone
 projection benchmark checks against FP32 PyTorch. For a native comparison
 pass a callable `native(x, w, scale)` to `bench_projection.run` on a
 non-default CUDA stream.
+
+## Second round
+
+[Listen to 12 matched pairs](https://netwrckstatic.netwrck.com/static/expressivetts/5090-round2/index.html).
+Add to the two builds above. Keep the engine alive during replay.
+
+```sh
+CUDA_VISIBLE_DEVICES='' mojo build -j1 --target-accelerator sm_120 \
+  --fp-mode contract=off --emit asm extra.mojo -o "$BUILD/extra.s"
+python bench_extra.py "$BUILD"
+```
+
+```python
+from mojo_extra import ExtraDecode
+
+with torch.inference_mode():
+    engine = ExtraDecode(Path(os.environ["BUILD"]))
+    step = engine.sampler(decode_one_token)
+    with engine.activate(model.eval(), PackedLinear), engine.blocks(model):
+        # Capture a fresh graph here, including the codebook loop.
+        token = step(**step_inputs)
+    # Optional: only for a compatible FP32 waveform decoder.
+    with engine.waveform(codec.decoder, Snake1d):
+        audio = codec.from_indices(codes)
+```
+
+Wrap the entire generation, including the first eager codebook step.
+The sampler expects a Python function calling global `sample` and
+`logits_to_probs` functions. It binds a private copy, keeps the original
+top-k and nucleus filtering and draws the same shape of PyTorch uniforms.
+Only the final BF16 exponential race and token lookup are fused (k <= 32).
+The cache expects a valid zero-based device position (INT32 or INT64);
+out-of-bounds stores are suppressed, not a supported decoding mode.
+Feed-forward layers must use a 9728-wide SiLU gate and two input projections.
+The waveform path requires contiguous single-clip FP32 activations and fixed
+per-channel gains. It is approximate and separately optional.
+
+On the same loaded RTX 5090 model, medians across eight rotating rounds of
+five fixed-input CUDA graph replays:
+
+| Cumulative change | ms/step |
+| --- | ---: |
+| Previous full Mojo path | 8.660 |
+| + fused KV writes | 8.218 |
+| + SiLU lookup and multiply | 8.148 |
+| + sampling draw | 8.061 |
+
+The four paths agreed on all 32 matched steps, including codebook tokens.
+The draw test matched 1,024 cases including ties. This is not parity with
+the original decoder. The FP32 Snake kernel took 4.89 vs 22.93 us on
+one synthetic tensor, but a whole 64-frame waveform decode measured
+33.85 vs 34.09 ms (six warm pairs; 117 dB signal-to-error ratio). No
+meaningful whole-codec speedup established.
+
+**Worker check.** Two synthetic voices, nine styles, same 12 prompts
+per backend, two experts, gain 0.35, FP32 audio, seeds 613 then 917
+for six prompts each. Separate batches on a shared host, excluding the
+first clip per backend for warm timing. Generation plus waveform decoding
+took 13.04 s for 33.81 s of original audio and 8.27 s for 32.88 s with
+all kernels enabled (compute RTF 0.386 vs 0.251). Excludes loading and
+reference processing. Peak PyTorch allocation was about 5,137 MiB each.
+CPU small.en INT8 beam 3 returned 0/117 word errors for the original
+and 1/117 for Mojo: "ruined" transcribed as "ruin" on line 4. The first
+six original WAVs matched the previous round byte-for-byte; their ASR
+results were reused. These are small clarity checks, not listening scores.
 
 ## Attention-only results
 
