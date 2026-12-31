@@ -1,9 +1,9 @@
-# Single-token GPU attention
+# Single-token GPU decoding
 
-Experimental, off by default. Mojo replaces grouped-query attention in
-the semantic and codebook decoder blocks. PyTorch still runs the model,
-projection layers, cache updates, sampling and waveform decoder. No model
-weights or generated binaries are included.
+Experimental, off by default. Choose attention alone or also run the
+packed linear layers, rotary embeddings and decoder block norms in Mojo.
+PyTorch still manages the model, cache updates, sampling and waveform
+decoder. No model weights or generated binaries are included.
 
 ## Build and verify
 
@@ -17,6 +17,9 @@ export BUILD=$(mktemp -d)
 CUDA_VISIBLE_DEVICES='' mojo build -j1 --target-accelerator sm_120 \
   --emit asm decode.mojo -o "$BUILD/decode.s"
 python bench_decode.py "$BUILD"
+CUDA_VISIBLE_DEVICES='' mojo build -j1 --target-accelerator sm_120 \
+  --emit asm projection.mojo -o "$BUILD/projection.s"
+python bench_projection.py "$BUILD"
 ```
 
 For a compatible model, install the patch **before** capturing a new graph.
@@ -42,7 +45,68 @@ only: query [1,32,1,128], K/V [1,8,N,128], contiguous boolean keep mask
 [1,1,1,N], 1 <= N <= 2048. Multi-token prefill uses the original method.
 Use the same CUDA device throughout. Keep the engine alive for graph replay.
 
-## Results
+## Full decoder path
+
+Instead of the attention-only example, use the following with a compatible
+packed model. Supply the actual class of its bias-free quantized linear
+layers, not a general base class. Each layer must expose contiguous
+`q` (INT8 rows by columns, rows divisible by 4, columns by 512) and
+`scale` (FP32 per row). Block RMSNorm is width 2560 with BF16 rounding
+before the gain. Q/K RMSNorm, where enabled, is width 128. Both require
+epsilon 1e-6 and BF16 weights. RoPE uses 64 interleaved BF16 cosine/sine
+pairs. Enter once per generation, not once per token.
+
+```python
+from mojo_projection import ProjectedDecode
+
+engine = ProjectedDecode(Path(os.environ["BUILD"]))
+with torch.inference_mode(), engine.activate(model.eval(), PackedLinear) as count:
+    print("packed projections:", count)
+    result = model.forward_generate(token, position)
+```
+
+### RTX 5090 results, cumulative
+
+Five graph captures on one loaded decoder. Median CUDA time for a fixed
+single-token step including sampling and the codebook loop, ten rotating
+rounds of five replays. No loading, capture, prefill or waveform decoding.
+
+| Enabled | ms/step |
+| --- | ---: |
+| Original decoder with custom CUDA W8 | 13.419 |
+| + Mojo attention | 11.548 |
+| + fused Q/K normalization and rotation | 9.515 |
+| + block RMSNorm | 8.666 |
+| + 201 Mojo W8 projections | 8.612 |
+
+In 32 matched-input, paired-RNG steps, switching attention changed one
+semantic token and many later codes. Adding Q/K fusion changed one late
+code, then block normalization changed two. Switching just the projections
+changed none. These are adjacent comparisons, not guarantees of parity.
+
+**Speech check.** Six matched English prompts, two voices, five styles,
+seed 613, two experts, gain 0.35 and FP32 waveform decoding. After the
+first pair (graph capture), the original path took 5.84 s of generation
+plus waveform decoding for 15.46 s of audio. The full Mojo path took
+4.06 s for 15.60 s. That's a compute real-time factor of 0.378 vs 0.260,
+excluding model/codec loading and reference encoding. Peak allocated
+memory with both graphs resident was 5,137 MiB.
+
+CPU small.en (INT8, beam 3) transcribed 0/59 words incorrectly on
+the original path and 1/59 on Mojo ("ruin" for "ruined"). This tiny
+test cannot distinguish ASR error from a pronunciation change. Do not
+assume equivalent fidelity or enable this by default.
+
+The first 4-wide projection loop was slower than custom CUDA (13.99 vs
+7.74 us for 2560 x 9728). Unrolling 512 columns at a time reduced that
+to 7.61 us. The default four-value accumulation matched the CUDA reference
+exactly on five random shape tests; eight values changed two outputs and
+did not save enough time to justify the difference. The standalone
+projection benchmark checks against FP32 PyTorch. For a native comparison
+pass a callable `native(x, w, scale)` to `bench_projection.run` on a
+non-default CUDA stream.
+
+## Attention-only results
 
 A warp handles 16 positions without expanding K/V across query heads.
 For longer caches a second kernel combines partial softmax results using

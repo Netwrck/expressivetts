@@ -107,7 +107,7 @@ class Decode:
 
 
 @contextmanager
-def patch_decode(layers, attention, rotate):
+def patch_decode(layers, attention, rotate, *, fused_qk=None):
     """Exclusive inference only. Pass compatible decoder blocks and the model's RoPE."""
     saved = []
 
@@ -122,14 +122,19 @@ def patch_decode(layers, attention, rotate):
                 or mask is None
             ):
                 return original(x, freqs_cis, mask, input_pos)
-            q, k, v = (
-                t.view(1, 1, -1, 128) for t in mod.wqkv(x).split((4096, 1024, 1024), -1)
-            )
-            if mod.attention_qk_norm:
-                q, k = mod.q_norm(q), mod.k_norm(k)
-            q = rotate(q, freqs_cis).transpose(1, 2)
-            k = rotate(k, freqs_cis).transpose(1, 2)
-            k, v = mod.kv_cache.update(input_pos, k, v.transpose(1, 2))
+            packed = mod.wqkv(x)
+            if fused_qk is not None:
+                q, k, v = fused_qk(packed, freqs_cis, mod)
+            else:
+                q, k, v = (
+                    t.view(1, 1, -1, 128) for t in packed.split((4096, 1024, 1024), -1)
+                )
+                if mod.attention_qk_norm:
+                    q, k = mod.q_norm(q), mod.k_norm(k)
+                q = rotate(q, freqs_cis).transpose(1, 2)
+                k = rotate(k, freqs_cis).transpose(1, 2)
+                v = v.transpose(1, 2)
+            k, v = mod.kv_cache.update(input_pos, k, v)
             return mod.wo(attention(q, k, v, mask).view(1, 1, 4096))
 
         return forward
