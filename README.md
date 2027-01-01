@@ -4,6 +4,8 @@
 A small adapter steers a compatible speech decoder across nine delivery styles.
 Bring your own licensed decoder and codec; no model weights are included.
 
+[Use the hosted API](API.md) · $0.02 per successful English clip, up to 14 words and 100 UTF-8 bytes.
+
 ## Listen
 
 Two synthetic narrators, rendered as 44.1 kHz, 24-bit mono WAVs.
